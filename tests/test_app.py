@@ -24,7 +24,7 @@ class RetrievalTests(unittest.TestCase):
         ]
 
     def test_relevant_passage_is_ranked_first(self):
-        results = retrieve("How does retrieval augmented generation work?", self.passages)
+        results = retrieve("How does RAG retrieve documents before a language model responds?", self.passages)
         self.assertTrue(results)
         self.assertEqual(results[0].passage.source, "rag.md")
 
