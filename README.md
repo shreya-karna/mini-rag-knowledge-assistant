@@ -77,7 +77,7 @@ These are deliberate limits of the current version, not features the project cla
 ## Run the tests
 
 ```bash
-python -m unittest discover -s tests -v
+pytest -q
 ```
 
 The tests cover the original text search, chunk splitting, and the small retrieval-metric helpers. They do not replace testing the full Streamlit and Ollama workflow on a machine with the required models installed.
