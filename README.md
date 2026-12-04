@@ -1,85 +1,105 @@
 # Mini RAG Knowledge Assistant
 
-A local-first Retrieval-Augmented Generation project. The original TF-IDF command-line search remains available, alongside semantic retrieval, PDF/TXT/Markdown ingestion, a Streamlit chat interface, source passages, and local answer generation with Ollama.
+This is a small project for exploring how retrieval-augmented generation works. It began with a simple TF-IDF search over a Markdown file. The newer version keeps that original command-line tool and adds a second workflow: upload documents, find relevant passages with embeddings, and ask a local language model to answer from those passages.
 
-## Features
+I kept the two approaches separate on purpose. TF-IDF is easier to inspect and makes a useful baseline; embeddings can find related ideas even when the wording is different. Neither approach is perfect, so the app shows the passages it retrieved instead of asking you to trust the generated answer blindly.
 
-- Original TF-IDF + cosine similarity CLI (preserved in app.py)
-- PDF (text-based), TXT, and Markdown document uploads
-- Overlapping chunks with file and PDF page metadata
-- Sentence Transformer embeddings using all-MiniLM-L6-v2
-- In-memory vector similarity search
-- Streamlit chat interface with follow-up conversation context
-- Local LLM answers through Ollama (default: llama3.2:3b)
-- Retrieved evidence shown with every answer
-- Precision@K, Recall@K, and Mean Reciprocal Rank helpers
-- Unit tests for the original CLI and new RAG components
+## What it can do
 
-Privacy: the embedding model is downloaded the first time it is used. Embedding and generation then run locally. Ollama is called at localhost. Documents and the vector index are kept in the app session; no hosted vector database is used. The index and chat history are not persisted after the session ends.
+- Search the sample Markdown knowledge base from the terminal using TF-IDF.
+- Upload text-based PDF files, TXT files, and Markdown files in the Streamlit app.
+- Split uploaded text into overlapping chunks while keeping the filename and PDF page number.
+- Create sentence embeddings with the all-MiniLM-L6-v2 model.
+- Rank chunks using cosine similarity.
+- Send the retrieved chunks to a local Ollama model and ask it to answer with source labels.
+- Expand the source section to check which passages were supplied to the model.
+- Calculate Precision@K, Recall@K, and Mean Reciprocal Rank with the evaluation helpers.
+
+## Why these tools?
+
+**TF-IDF and embeddings serve different purposes.** The original CLI uses TF-IDF because it is lightweight and makes the retrieval steps easy to follow. The Streamlit workflow uses Sentence Transformers because semantic similarity is useful when a question and its answer use different words.
+
+**The vector store is deliberately simple.** It keeps normalized vectors in memory and compares them with a matrix multiplication. This is enough for a small demo and avoids adding a database before one is needed. It will not be a good fit for a very large collection.
+
+**Ollama keeps answer generation local.** The app sends the retrieved text to the Ollama server running on the same machine. The default model is llama3.2:3b, but the sidebar accepts another model name if it has already been installed.
 
 ## Setup
 
-Python 3.10+ is recommended.
+Python 3.10 or newer is recommended.
 
 ```bash
 python -m venv .venv
-# Windows PowerShell: .venv\\Scripts\\Activate.ps1
-# macOS/Linux: source .venv/bin/activate
+# Windows PowerShell
+.venv\\Scripts\\Activate.ps1
+# macOS or Linux
+source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### Original CLI
+### Run the original command-line version
 
 ```bash
 python app.py
 python app.py "What is retrieval-augmented generation?"
 ```
 
-### Streamlit + local LLM
+### Run the document chat app
 
-1. Install and start Ollama: https://ollama.com/
-2. Download a local model: `ollama pull llama3.2:3b`
-3. Run: `streamlit run streamlit_app.py`
-4. Upload PDF, TXT, or Markdown documents in the sidebar.
-5. Select Process documents, then ask questions in the chat.
+1. Install Ollama from https://ollama.com/ and start it.
+2. Download the default model with `ollama pull llama3.2:3b`.
+3. Start the interface with `streamlit run streamlit_app.py`.
+4. Upload one or more PDF, TXT, or Markdown files in the sidebar.
+5. Choose **Process documents**, then ask a question in the chat box.
 
-You can change the model name in the sidebar if another model is already installed in Ollama.
+If Ollama is not running, the app will show a connection error when it tries to generate an answer. The embedding model is downloaded the first time it is needed.
 
-## Architecture
+## How a question is answered
 
-1. Load text and retain source/page metadata.
-2. Split documents into overlapping chunks.
-3. Embed chunks with Sentence Transformers.
-4. Embed the question and retrieve the closest chunks.
-5. Send the retrieved context to Ollama with instructions to answer only from evidence and cite source labels.
-6. Display the answer and original passages for verification.
+1. The uploaded files are read and split into chunks.
+2. Each chunk is converted into an embedding vector.
+3. The question is embedded using the same model.
+4. The vector store ranks chunks by cosine similarity and returns the top results.
+5. The generator sends those passages and the question to Ollama.
+6. The answer and retrieved passages are shown in the chat.
 
-LLM citations can still be incorrect; check the displayed passages. Scanned/image-only PDFs need OCR, which is not included. The current vector index is in-memory, not a persistent FAISS/Chroma database.
+The source labels are instructions to the language model, not a guarantee that every citation is correct. Check the displayed passages when accuracy matters.
 
-## Tests
+## Current limitations
+
+- Scanned PDFs are not supported because OCR has not been added.
+- The vector store is in memory. Uploads need to be processed again after the app session is lost.
+- Chat history is kept in the Streamlit session, not saved to a database.
+- The app retrieves text passages; it does not understand tables, charts, or images inside documents.
+- A local model's answer quality depends on the model and the quality of the retrieved context.
+
+These are deliberate limits of the current version, not features the project claims to have solved.
+
+## Run the tests
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-## Structure
+The tests cover the original text search, chunk splitting, and the small retrieval-metric helpers. They do not replace testing the full Streamlit and Ollama workflow on a machine with the required models installed.
+
+## Project layout
 
 ```text
-app.py
-streamlit_app.py
+app.py                         Original TF-IDF CLI
+streamlit_app.py               Document upload and chat interface
 src/rag_assistant/
-  models.py
-  document_loader.py
-  chunking.py
-  embeddings.py
-  vector_store.py
-  retriever.py
-  generator.py
-  pipeline.py
-  evaluation.py
-tests/
+  models.py                    Document and retrieval data classes
+  document_loader.py           PDF, TXT, and Markdown loading
+  chunking.py                  Overlapping text chunks
+  embeddings.py                Sentence Transformer wrapper
+  vector_store.py              In-memory vector search
+  retriever.py                 Question-to-passage retrieval
+  generator.py                 Ollama request and answer prompt
+  pipeline.py                  Connects the RAG steps
+  evaluation.py                Retrieval metric helpers
+tests/                         Unit tests
 ```
 
-## Tech stack
+## Stack
 
-Python · Streamlit · Sentence Transformers · NumPy · scikit-learn · Ollama · pypdf · unittest
+Python, scikit-learn, NumPy, Sentence Transformers, Streamlit, pypdf, requests, and Ollama.
