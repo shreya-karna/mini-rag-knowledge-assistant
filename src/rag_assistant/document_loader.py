@@ -9,29 +9,42 @@ from .models import Document
 def load_uploaded_file(name: str, content: bytes) -> list[Document]:
     """Turn an uploaded file into documents, retaining PDF page numbers.
 
-    PDF pages with no extractable text are skipped. This loader does not
-    perform OCR, so scanned PDFs need to be converted to text first.
+    Empty files and blank PDF pages are ignored. Scanned PDFs are not
+    OCR-processed, so they need to be converted to text before upload.
     """
     suffix = Path(name).suffix.lower()
 
-    if suffix in {'.txt', '.md'}:
-        text = content.decode('utf-8-sig')
-        return [Document(text=text, source=name)]
+    if not content:
+        return []
 
-    if suffix == '.pdf':
+    if suffix in {".txt", ".md"}:
+        try:
+            text = content.decode("utf-8-sig").strip()
+        except UnicodeDecodeError as exc:
+            raise ValueError(f"{name} must be saved as UTF-8 text.") from exc
+        return [Document(text=text, source=name)] if text else []
+
+    if suffix == ".pdf":
         try:
             from pypdf import PdfReader
         except ImportError as exc:
-            raise RuntimeError('Install pypdf to read PDF files.') from exc
+            raise RuntimeError("Install pypdf to read PDF files.") from exc
 
-        reader = PdfReader(BytesIO(content))
-        documents = []
-        for page_number, page in enumerate(reader.pages, start=1):
-            text = (page.extract_text() or '').strip()
-            if text:
-                documents.append(
-                    Document(text=text, source=name, page=page_number)
-                )
-        return documents
+        try:
+            reader = PdfReader(BytesIO(content))
+            if reader.is_encrypted:
+                raise ValueError(f"{name} is password-protected and cannot be read.")
+            documents = []
+            for page_number, page in enumerate(reader.pages, start=1):
+                text = (page.extract_text() or "").strip()
+                if text:
+                    documents.append(
+                        Document(text=text, source=name, page=page_number)
+                    )
+            return documents
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise ValueError(f"Could not read {name} as a valid PDF file.") from exc
 
-    raise ValueError(f'Unsupported file type: {suffix}')
+    raise ValueError(f"Unsupported file type: {suffix or 'no extension'}")
