@@ -45,8 +45,35 @@ class VectorStoreTests(unittest.TestCase):
 
         self.assertEqual(results[0].chunk.source, 'one.md')
 
+    def test_search_normalizes_stored_and_query_vectors(self):
+        store = InMemoryVectorStore()
+        chunks = [Chunk('first passage', 'one.md'), Chunk('second passage', 'two.md')]
+        store.add(chunks, np.array([[10.0, 0.0], [0.0, 2.0]]))
+
+        results = store.search(np.array([8.0, 1.0]), top_k=2)
+
+        self.assertEqual(results[0].chunk.source, 'one.md')
+        self.assertAlmostEqual(results[0].score, 8 / np.sqrt(65), places=5)
+
+    def test_zero_query_returns_no_results(self):
+        store = InMemoryVectorStore()
+        store.add([Chunk('some passage', 'one.md')], np.array([[1.0, 0.0]]))
+
+        self.assertEqual(store.search(np.array([0.0, 0.0])), [])
+
+    def test_invalid_embedding_values_are_rejected(self):
+        store = InMemoryVectorStore()
+        with self.assertRaises(ValueError):
+            store.add([Chunk('some passage', 'one.md')], np.array([[np.nan, 1.0]]))
+
     def test_search_on_empty_store_returns_no_results(self):
         self.assertEqual(InMemoryVectorStore().search(np.array([1.0, 0.0])), [])
+
+    def test_search_rejects_non_finite_query(self):
+        store = InMemoryVectorStore()
+        store.add([Chunk('some passage', 'one.md')], np.array([[1.0, 0.0]]))
+        with self.assertRaises(ValueError):
+            store.search(np.array([np.inf, 0.0]))
 
 
 class RetrievalMetricTests(unittest.TestCase):
