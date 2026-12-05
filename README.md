@@ -10,7 +10,7 @@ I kept the two approaches separate on purpose. TF-IDF is easier to inspect and m
 - Upload text-based PDF files, TXT files, and Markdown files in the Streamlit app.
 - Split uploaded text into overlapping chunks while keeping the filename and PDF page number.
 - Create sentence embeddings with the all-MiniLM-L6-v2 model.
-- Rank chunks using cosine similarity.
+- Rank chunks using cosine similarity. The vector store normalizes vectors itself and rejects invalid values, so retrieval remains correct even if a caller supplies unnormalized embeddings.
 - Send the retrieved chunks to a local Ollama model and ask it to answer with source labels.
 - Expand the source section to check which passages were supplied to the model.
 - Calculate Precision@K, Recall@K, and Mean Reciprocal Rank with the evaluation helpers.
@@ -19,7 +19,7 @@ I kept the two approaches separate on purpose. TF-IDF is easier to inspect and m
 
 **TF-IDF and embeddings serve different purposes.** The original CLI uses TF-IDF because it is lightweight and makes the retrieval steps easy to follow. The Streamlit workflow uses Sentence Transformers because semantic similarity is useful when a question and its answer use different words.
 
-**The vector store is deliberately simple.** It keeps normalized vectors in memory and compares them with a matrix multiplication. This is enough for a small demo and avoids adding a database before one is needed. It will not be a good fit for a very large collection.
+**The vector store is deliberately simple.** It keeps normalized vectors in memory and compares them with a matrix multiplication. It also checks embedding dimensions and finite values, and safely handles zero-length vectors. This is enough for a small demo and avoids adding a database before one is needed. It will not be a good fit for a very large collection.
 
 **Ollama keeps answer generation local.** The app sends the retrieved text to the Ollama server running on the same machine. The default model is llama3.2:3b, but the sidebar accepts another model name if it has already been installed.
 
@@ -80,7 +80,7 @@ These are deliberate limits of the current version, not features the project cla
 pytest -q
 ```
 
-The tests cover the original text search, chunk splitting, and the small retrieval-metric helpers. They do not replace testing the full Streamlit and Ollama workflow on a machine with the required models installed.
+The tests cover the original text search, chunk splitting, vector-store validation and cosine ranking, and the retrieval-metric helpers. They do not replace testing the full Streamlit and Ollama workflow on a machine with the required models installed.
 
 ## Project layout
 
